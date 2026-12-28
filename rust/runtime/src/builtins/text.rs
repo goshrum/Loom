@@ -413,36 +413,29 @@ pub(super) fn call(
             let from = v.integer(b).unwrap_or(0).max(0) as usize;
             let through = v.integer(c).map(|n| n.max(0) as usize);
             let bytes = source.as_bytes();
-            let (start, end) = if let Some(end) = through
+            let slice = if let Some(end) = through
                 && end <= bytes.len()
                 && from <= end
                 && bytes[..(end + 1).min(bytes.len())].is_ascii()
                 && !bytes[..end].contains(&b'\r')
             {
-                (from, end)
+                &source[from..end]
             } else if !source.is_ascii() {
-                let slice = match letters::slice(&source, from, through) {
+                match letters::slice(&source, from, through) {
                     Some(slice) => slice,
                     None => slice_graphemes(&source, from, through)?,
-                };
-                if slice.len() == source.len() && matches!(a, String(_)) {
-                    return Ok(a);
                 }
-                return arena.string(slice.to_owned());
             } else {
                 let start = offset(&source, from);
-                (
-                    start,
-                    through
-                        .map_or(source.len(), |n| offset(&source, n))
-                        .max(start),
-                )
+                let end = through
+                    .map_or(source.len(), |n| offset(&source, n))
+                    .max(start);
+                &source[start..end]
             };
-            if start == 0 && end == source.len() && matches!(a, String(_)) {
+            if slice.len() == source.len() && matches!(a, String(_)) {
                 return Ok(a);
             }
-            let slice = &source[start..end];
-            let mut short = [0; 32];
+            let mut short = [0; 64];
             if let Some(dest) = short.get_mut(..slice.len()) {
                 dest.copy_from_slice(slice.as_bytes());
                 return arena.push_text(std::str::from_utf8(dest).unwrap());
